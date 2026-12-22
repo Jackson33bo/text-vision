@@ -9,6 +9,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      PATH: /usr/local/lib/android/sdk/cmdline-tools/latest/bin:/usr/local/lib/android/sdk/platform-tools:$PATH
+      JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,17 +26,18 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Accept Android SDK licenses
+      - name: Install Android cmdline tools
         run: |
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platforms;android-36"
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "build-tools;36.0.0"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: "latest"
-          accept-licenses: false
+          if [ ! -d "$ANDROID_SDK/cmdline-tools/latest" ]; then
+            mkdir -p $ANDROID_SDK/cmdline-tools/latest
+            curl -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-10406848_latest.zip
+            unzip -q /tmp/cmdline-tools.zip -d $ANDROID_SDK/cmdline-tools/latest
+            rm /tmp/cmdline-tools.zip
+          fi
+          yes | $ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager --licenses
+          yes | $ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager "platforms;android-36"
+          yes | $ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager "build-tools;36.0.0"
+          yes | $ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager "platform-tools"
 
       - name: Make Gradle executable
         run: chmod +x gradlew
