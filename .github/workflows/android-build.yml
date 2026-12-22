@@ -20,9 +20,14 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
+      - name: Set up Android SDK path
+        run: echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+
       - name: Install Android SDK platforms and build-tools
         run: |
-          YES_ANDROID_ACCEPT_LICENSES=1 sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses 2>/dev/null || true
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" 2>&1 | tail -3 || true
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "build-tools;36.0.0" 2>&1 | tail -3 || true
 
       - name: Make Gradle executable
         run: chmod +x gradlew
