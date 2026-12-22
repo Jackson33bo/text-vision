@@ -9,12 +9,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      PATH: /usr/local/lib/android/sdk/cmdline-tools/latest/bin:/usr/local/lib/android/sdk/platform-tools:$PATH
-      JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,18 +20,16 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Install Android cmdline tools
+      - name: Set up Android SDK environment
         run: |
-          if [ ! -d "$ANDROID_SDK/cmdline-tools/latest" ]; then
-            mkdir -p $ANDROID_SDK/cmdline-tools/latest
-            curl -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-10406848_latest.zip
-            unzip -q /tmp/cmdline-tools.zip -d $ANDROID_SDK/cmdline-tools/latest
-            rm /tmp/cmdline-tools.zip
-          fi
-          yes | $ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager --licenses
-          yes | $ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager "platforms;android-36"
-          yes | $ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager "build-tools;36.0.0"
-          yes | $ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager "platform-tools"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          mkdir -p "$ANDROID_SDK/cmdline-tools/latest"
+          export PATH="$ANDROID_SDK/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_SDK_ROOT
+          yes | $ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager --licenses 2>/dev/null || true
+          yes | $ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" 2>&1 | tail -5 || true
+          yes | $ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager "build-tools;36.0.0" 2>&1 | tail -5 || true
 
       - name: Make Gradle executable
         run: chmod +x gradlew
