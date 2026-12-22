@@ -21,9 +21,11 @@ jobs:
           cache: gradle
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
         with:
           platform: "android-36"
+          cmdline-tools-version: "latest"
+          accept-licenses: true
 
       - name: Make Gradle executable
         run: chmod +x gradlew
