@@ -20,19 +20,9 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Set up Android SDK manually
+      - name: Install Android SDK platforms and build-tools
         run: |
-          ANDROID_SDK_ROOT="${HOME}/android-sdk"
-          mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools/latest"
-          curl -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-10406848_latest.zip
-          unzip -q /tmp/cmdline-tools.zip -d "$ANDROID_SDK_ROOT/cmdline-tools/latest"
-          rm /tmp/cmdline-tools.zip
-          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses 2>/dev/null || true
-          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" 2>&1 | tail -3 || true
-          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" 2>&1 | tail -3 || true
-          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platform-tools" 2>&1 | tail -3 || true
-          export ANDROID_SDK_ROOT
-          export PATH="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$PATH:$ANDROID_SDK_ROOT/platform-tools"
+          YES_ANDROID_ACCEPT_LICENSES=1 sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Make Gradle executable
         run: chmod +x gradlew
