@@ -29,11 +29,8 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" 2>&1 | tail -3 || true
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "build-tools;36.0.0" 2>&1 | tail -3 || true
 
-      - name: Make Gradle executable
-        run: chmod +x gradlew
-
       - name: Assemble Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon -Dorg.gradle.jvmargs=-Xmx2g
+        run: ./gradlew :app:assembleDebug --no-daemon -Dorg.gradle.jvmargs=-Xmx2g -Pandroid.useAndroidX=true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
