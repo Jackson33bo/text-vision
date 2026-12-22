@@ -21,10 +21,16 @@ jobs:
           cache: gradle
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          platform: "android-36"
-          cmdline-tools-version: "latest"
+        run: |
+          mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
+          if [ ! -f /tmp/cmdline-tools.zip ]; then
+            curl -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-10406848_latest.zip
+          fi
+          unzip -q /tmp/cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools/latest"
+          rm /tmp/cmdline-tools.zip
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses 2>/dev/null || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" 2>&1 | tail -3 || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" 2>&1 | tail -3 || true
 
       - name: Make Gradle executable
         run: chmod +x gradlew
