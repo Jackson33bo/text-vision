@@ -20,14 +20,12 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Install Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          api-level: 36
-          ndk-level: 25
-
-      - name: Grant permissions for actions
-        run: sudo chmod -R 777 /usr/local/lib/actions
+          platform: "android-36"
+          cmdline-tools-version: "latest"
+          accept-licenses: true
 
       - name: Make Gradle executable
         run: chmod +x gradlew
