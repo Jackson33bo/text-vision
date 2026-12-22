@@ -1,0 +1,8 @@
+# Build outputs
+/build/
+/.gradle/
+/local.properties
+
+# OS generated
+.DS_Store
+.vscode/>

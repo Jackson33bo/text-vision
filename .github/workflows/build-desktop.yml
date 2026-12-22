@@ -1,0 +1,88 @@
+name: Build Buddy Desktop (Linux)
+
+on:
+  push:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/build-desktop.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/build-desktop.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3 python3-gi python3-requests \
+            gir1.2-gtk-4.0 gir1.2-adw-1 \
+            libgirepository-2.0-dev \
+            desktop-file-utils \
+            squashfs-tools wget file
+
+      - name: Syntax check
+        run: |
+          cd desktop
+          python3 -m py_compile buddy_desktop/app.py buddy_desktop/core/*.py buddy_desktop/providers/*.py buddy_desktop/vision/*.py buddy_desktop/voice/*.py buddy_desktop/desktop_integration/*.py
+
+      - name: Smoke tests (non-GUI logic)
+        run: |
+          cd desktop
+          python3 - <<'PY'
+          from buddy_desktop.core.config import Config
+          from buddy_desktop.core.history import HistoryStore
+          from buddy_desktop.vision.memory import VisionMemory, VisionObservation
+          from buddy_desktop.providers.registry import build_provider
+          import tempfile, os, time
+          from pathlib import Path
+          c = Config()
+          assert c.active_chat_provider() is not None
+          fd,p = tempfile.mkstemp(suffix='.db'); os.close(fd)
+          h = HistoryStore(Path(p))
+          cid = h.create_conversation('CI')
+          h.add_message(cid,'user','hello',{'timestamp':time.time()})
+          assert len(h.get_messages(cid)) == 1
+          vm = VisionMemory(path=Path(p+'.vision.json'))
+          vm.add(VisionObservation(timestamp=time.time(), description='test', source='screenshot'))
+          assert 'test' in vm.context_text()
+          build_provider({'type':'ollama','name':'Ollama','base_url':'http://127.0.0.1:11434','model':'llama3.2'})
+          build_provider({'type':'openai_compatible','name':'x','base_url':'http://localhost/v1','model':'m'})
+          print('SMOKE_OK')
+          PY
+
+      - name: Build DEB
+        run: |
+          cd desktop
+          bash scripts/build-deb.sh
+
+      - name: Build AppImage
+        run: |
+          cd desktop
+          wget -q -O /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+          APPIMAGETOOL=/tmp/appimagetool bash scripts/build-appimage.sh
+
+      - name: List artifacts
+        run: |
+          ls -lh desktop/build/deb/*.deb desktop/build/appimage/*.AppImage
+          sha256sum desktop/build/deb/*.deb desktop/build/appimage/*.AppImage
+
+      - name: Upload DEB
+        uses: actions/upload-artifact@v4
+        with:
+          name: buddy-desktop-deb
+          path: desktop/build/deb/*.deb
+
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: buddy-desktop-appimage
+          path: desktop/build/appimage/*.AppImage

@@ -1,0 +1,2092 @@
+package app.buddy.assistant;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.Context;
+import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Shared look for the app screens: theme colours (set by {@link Theme}), type, and building blocks. */
+final class Ui {
+    // Palette: filled by Theme.load() from the appearance settings (dark/light, accent, surface).
+    static int BG = 0xFF121110, CARD = 0xFF1D1B19, CARD2 = 0xFF2A2724, TEXT = 0xFFF3EFE8, MUTED = 0xFFA39D93,
+            TEXT2 = 0xFFC9C3B9,       // secondary text: previews, body copy under titles
+            ACCENT = 0xFFD97757, OK = 0xFF5CC08A, USER = 0xFF4A3A2E, ERR = 0xFFE58A7A,
+            ON_ACCENT = 0xFF1A1714,   // text on ACCENT
+            ACCENT_TEXT = 0xFFD97757, // accent used as text on BG/CARD (darker in light mode)
+            NAV = 0xFF24221F,         // the floating bottom nav pill
+            CODE = 0xFF0F0E0D,        // terminal/code block background
+            CODE_TEXT = 0xFFF4EFE6,
+            LINE = 0x0FF4EFE6,        // dividers
+            OUTLINE = 0x1FF4EFE6,     // chip/input borders
+            ACCENT_SOFT = 0x29D97757,
+            ERR_SOFT = 0x1FE58A7A;
+    static boolean DARK = true;
+
+    private static final Map<String, Typeface> FONTS = new HashMap<>();
+
+    private Ui() {
+    }
+
+    // ------------------------------------------------------------------ basics
+
+    static int dp(Context c, int v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    /** The app's language, for changing the case of text the user sees (Turkish i/İ). */
+    static java.util.Locale locale(Context c) {
+        return c.getResources().getConfiguration().getLocales().get(0);
+    }
+
+    /** Geist at a weight (400…700); falls back to the system font. */
+    static Typeface sans(Context c, int weight) {
+        return font(c, "fonts/Geist.ttf", weight, weight >= 600 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+    }
+
+    /** Geist Mono at a weight; falls back to the system monospace. */
+    static Typeface mono(Context c, int weight) {
+        return font(c, "fonts/GeistMono.ttf", weight, Typeface.MONOSPACE);
+    }
+
+    private static Typeface font(Context c, String path, int weight, Typeface fallback) {
+        String k = path + weight;
+        Typeface t = FONTS.get(k);
+        if (t == null) {
+            try {
+                t = new Typeface.Builder(c.getAssets(), path).setFontVariationSettings("'wght' " + weight).build();
+            } catch (Exception e) {
+                t = fallback;
+            }
+            if (t == null) t = fallback;
+            FONTS.put(k, t);
+        }
+        return t;
+    }
+
+    static TextView text(Context c, String s, int sp, int color) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        t.setTypeface(sans(c, 400));
+        return t;
+    }
+
+    static TextView title(Context c, String s, int sp) {
+        TextView t = text(c, s, sp, TEXT);
+        t.setTypeface(sans(c, 600));
+        return t;
+    }
+
+    static TextView monoText(Context c, String s, int sp, int color) {
+        TextView t = text(c, s, sp, color);
+        t.setTypeface(mono(c, 400));
+        return t;
+    }
+
+    /** The quiet "free · limited" tag beside an agent's name in the pickers (Account.freeTier). */
+    static TextView freeTag(Context c) {
+        TextView tag = monoText(c, c.getString(R.string.agent_tag_free), 11, MUTED);
+        tag.setPaddingRelative(dp(c, 6), dp(c, 1), dp(c, 6), dp(c, 1));
+        tag.setBackground(rounded(c, CARD2, 6));
+        return tag;
+    }
+
+    static TextView single(TextView t) {
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    static GradientDrawable rounded(Context c, int color, int radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(c, radiusDp));
+        return d;
+    }
+
+    static GradientDrawable outlined(Context c, int fill, int radiusDp, int stroke, int strokeDp) {
+        GradientDrawable d = rounded(c, fill, radiusDp);
+        d.setStroke(dp(c, strokeDp), stroke);
+        return d;
+    }
+
+    /**
+     * The text cursor and the selection handles of a field in Buddy's accent. Without this they come from the phone's
+     * own theme, whatever Buddy's appearance is set to: near-black on Buddy's dark surfaces on some phones (issue #117).
+     * Every text field calls this where it's built.
+     */
+    static void caret(android.widget.EditText et) {
+        Context c = et.getContext();
+        GradientDrawable bar = new GradientDrawable();
+        bar.setColor(ACCENT_TEXT);
+        bar.setCornerRadius(dp(c, 1));
+        bar.setSize(dp(c, 2), dp(c, 18)); // the width counts; the field stretches it to the line's height
+        et.setTextCursorDrawable(bar);
+        android.graphics.drawable.Drawable h = tinted(et.getTextSelectHandle());
+        if (h != null) et.setTextSelectHandle(h);
+        h = tinted(et.getTextSelectHandleLeft());
+        if (h != null) et.setTextSelectHandleLeft(h);
+        h = tinted(et.getTextSelectHandleRight());
+        if (h != null) et.setTextSelectHandleRight(h);
+        et.setHighlightColor(Theme.withAlpha(ACCENT, 0x55));
+    }
+
+    private static android.graphics.drawable.Drawable tinted(android.graphics.drawable.Drawable d) {
+        if (d == null) return null;
+        d = d.mutate();
+        d.setTint(ACCENT_TEXT);
+        return d;
+    }
+
+    /** Per-corner radii in dp: top-left, top-right, bottom-right, bottom-left. */
+    static GradientDrawable corners(Context c, int color, int tl, int tr, int br, int bl) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        float a = dp(c, tl), b = dp(c, tr), e = dp(c, br), f = dp(c, bl);
+        d.setCornerRadii(new float[]{a, a, b, b, e, e, f, f});
+        return d;
+    }
+
+    static GradientDrawable oval(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(color);
+        return d;
+    }
+
+    static ImageView icon(Context c, int res, int color, int sizeDp) {
+        ImageView i = new ImageView(c);
+        i.setImageResource(res);
+        i.setImageTintList(ColorStateList.valueOf(color));
+        i.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
+        return i;
+    }
+
+    static View dot(Context c, int color, int sizeDp) {
+        View v = new View(c);
+        v.setBackground(oval(color));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp));
+        p.gravity = Gravity.CENTER_VERTICAL;
+        v.setLayoutParams(p);
+        return v;
+    }
+
+    static int ripple(Context c, boolean borderless) {
+        TypedValue tv = new TypedValue();
+        c.getTheme().resolveAttribute(borderless ? android.R.attr.selectableItemBackgroundBorderless
+                : android.R.attr.selectableItemBackground, tv, true);
+        return tv.resourceId;
+    }
+
+    /** A transparent icon button with a round ripple; 48dp touch target. */
+    static ImageButton iconButton(Context c, int icon, String description) {
+        return iconButton(c, icon, description, TEXT);
+    }
+
+    static ImageButton iconButton(Context c, int icon, String description, int tint) {
+        ImageButton b = new ImageButton(c);
+        b.setImageResource(icon);
+        b.setImageTintList(ColorStateList.valueOf(tint));
+        b.setContentDescription(description);
+        b.setScaleType(ImageView.ScaleType.CENTER);
+        b.setBackgroundResource(ripple(c, true));
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)));
+        return b;
+    }
+
+    /**
+     * The scroll view in a frame, with a round arrow over its lower edge that jumps to the end: there while the end
+     * is most of a screen away or more, gone near it (a long chat is a long way to scroll back down). toEnd does the
+     * jump; null is a plain scroll to the end. The frame goes where the scroll view would.
+     */
+    static android.widget.FrameLayout withJumpToEnd(Context c, final android.widget.ScrollView sv, final Runnable toEnd) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(c);
+        f.addView(sv, new android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+        final ImageButton b = new ImageButton(c); // (built here: the bubble's panel has no theme for iconButton's ripple)
+        b.setImageResource(R.drawable.ms_arrow_upward);
+        b.setRotation(180);
+        b.setImageTintList(ColorStateList.valueOf(TEXT));
+        b.setScaleType(ImageView.ScaleType.CENTER);
+        b.setContentDescription(c.getString(R.string.jump_to_end));
+        b.setBackground(outlined(c, CARD2, 20, OUTLINE, 1));
+        b.setElevation(dp(c, 6));
+        b.setVisibility(android.view.View.GONE);
+        android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(dp(c, 40), dp(c, 40),
+                android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        p.bottomMargin = dp(c, 12);
+        f.addView(b, p);
+        final Runnable sync = () -> {
+            int left = sv.getChildCount() == 0 ? 0 : sv.getChildAt(0).getHeight() - sv.getScrollY() - sv.getHeight();
+            b.setVisibility(sv.getHeight() > 0 && left > sv.getHeight() * 3 / 4 ? android.view.View.VISIBLE : android.view.View.GONE);
+        };
+        final android.view.ViewTreeObserver.OnScrollChangedListener scrolled = sync::run;
+        sv.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(android.view.View v) {
+                v.getViewTreeObserver().addOnScrollChangedListener(scrolled);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(android.view.View v) {
+                v.getViewTreeObserver().removeOnScrollChangedListener(scrolled);
+            }
+        });
+        if (sv.isAttachedToWindow()) sv.getViewTreeObserver().addOnScrollChangedListener(scrolled);
+        sv.addOnLayoutChangeListener((v, l, t, r, bo, ol, ot, or, ob) -> sync.run()); // (what it holds grew or shrank)
+        b.setOnClickListener(v -> {
+            if (toEnd != null) toEnd.run();
+            else sv.post(() -> sv.smoothScrollTo(0, sv.getChildCount() == 0 ? 0 : sv.getChildAt(0).getHeight()));
+        });
+        return f;
+    }
+
+    static Button button(Context c, String label, boolean primary) {
+        Button b = new Button(c);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setSingleLine(true);
+        b.setTextColor(primary ? ON_ACCENT : TEXT);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        b.setTypeface(sans(c, 600));
+        b.setPaddingRelative(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
+        b.setMinHeight(dp(c, 44));
+        b.setMinimumHeight(dp(c, 44));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setStateListAnimator(null);
+        b.setBackground(rounded(c, primary ? ACCENT : CARD2, 14));
+        return b;
+    }
+
+    static Button outlinedButton(Context c, String label, int color) {
+        Button b = button(c, label, false);
+        b.setTextColor(color);
+        b.setBackground(outlined(c, 0x00000000, 14, Theme.withAlpha(color, 0x80), 1));
+        return b;
+    }
+
+    static LinearLayout.LayoutParams full() {
+        return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    static LinearLayout.LayoutParams wrap() {
+        return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    static LinearLayout.LayoutParams weight1() {
+        return new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+    }
+
+    static LinearLayout row(Context c) {
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
+    }
+
+    static LinearLayout column(Context c) {
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    // ------------------------------------------------------------- components
+
+    /** 13sp/600 muted sentence-case label above a group of cards; padding 20/20/20/8. */
+    static TextView sectionLabel(Context c, String s) {
+        TextView t = text(c, s, 13, MUTED);
+        t.setTypeface(sans(c, 600));
+        t.setPaddingRelative(dp(c, 20), dp(c, 20), dp(c, 20), dp(c, 8));
+        return t;
+    }
+
+    /** A screen's large title (34sp, tight), as on Chats and Settings. */
+    static TextView largeTitle(Context c, String s) {
+        TextView t = text(c, s, 34, TEXT);
+        t.setTypeface(sans(c, 600));
+        t.setLetterSpacing(-0.02f);
+        t.setPaddingRelative(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 4));
+        return t;
+    }
+
+    /**
+     * A rounded CARD group holding rows, with a hairline between them (an inset list). Rows keep their own padding
+     * and ripple; the group clips them to its corners.
+     */
+    static LinearLayout group(Context c) {
+        LinearLayout g = column(c);
+        g.setBackground(rounded(c, CARD, 20));
+        g.setClipToOutline(true);
+        return g;
+    }
+
+    /** Adds a row to a {@link #group(Context)}, with a divider above every row but the first. */
+    static void addToGroup(Context c, LinearLayout group, View row) {
+        addToGroup(c, group, row, 68); // a chat row: under the text, not the 40dp tile
+    }
+
+    /** As above, the divider starting textStartDp in: where the row's text begins. */
+    static void addToGroup(Context c, LinearLayout group, View row, int textStartDp) {
+        if (group.getChildCount() > 0) {
+            View line = new View(c);
+            line.setBackgroundColor(LINE);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1);
+            lp.setMarginStart(dp(c, textStartDp));
+            group.addView(line, lp);
+        }
+        group.addView(row, full());
+    }
+
+    /** Layout params for a card or group inset 16dp from the screen's sides. */
+    static LinearLayout.LayoutParams inset(Context c) {
+        LinearLayout.LayoutParams p = full();
+        p.leftMargin = p.rightMargin = dp(c, 16);
+        return p;
+    }
+
+    /** Each agent's own color (as text on BG/CARD): Claude Code clay, Codex blue, OpenCode green, Antigravity violet,
+     *  Grok grey, Copilot teal, Pi amber, Mistral Vibe orange, Muse Code blue. */
+    static int agentColor(String backend) {
+        if ("vibe".equals(backend)) return DARK ? 0xFFFF9D66 : 0xFFB8470A;
+        if ("muse".equals(backend)) return DARK ? 0xFF8DB8FF : 0xFF1F5FD1;
+        if ("codex".equals(backend)) return DARK ? 0xFF9DB3FF : 0xFF3C5FCC;
+        if ("opencode".equals(backend)) return DARK ? 0xFF7FD6A7 : 0xFF23855A;
+        if ("agy".equals(backend)) return DARK ? 0xFFBFA9FF : 0xFF6A4FD0;
+        if ("grok".equals(backend)) return DARK ? 0xFFD7D3CC : 0xFF5A554E;
+        if ("copilot".equals(backend)) return DARK ? 0xFF6FD3D9 : 0xFF0F7C84;
+        if ("pi".equals(backend)) return DARK ? 0xFFE8C46A : 0xFF8A6A12;
+        return DARK ? 0xFFE89A7C : 0xFFB4532F;
+    }
+
+    /** 40×40 tile with "CC" (Claude Code), "CX" (Codex), "OC" (OpenCode), "AG" (Antigravity), "GK" (Grok), "CP"
+     *  (Copilot), "PI" (Pi), "MV" (Mistral Vibe) or "MU" (Muse Code), in the agent's color. */
+    static TextView agentTile(Context c, String backend) {
+        TextView t = text(c, "codex".equals(backend) ? "CX" : "opencode".equals(backend) ? "OC"
+                : "agy".equals(backend) ? "AG" : "grok".equals(backend) ? "GK" : "copilot".equals(backend) ? "CP"
+                : "pi".equals(backend) ? "PI" : "vibe".equals(backend) ? "MV" : "muse".equals(backend) ? "MU" : "CC",
+                13, agentColor(backend));
+        t.setTypeface(sans(c, 700));
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(rounded(c, Theme.withAlpha(agentColor(backend), 0x29), 14));
+        t.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)));
+        return t;
+    }
+
+    /**
+     * Opens a web address in the phone's browser. A phone with none (or none enabled) says so in a toast: starting
+     * the link there throws, which took the whole screen down (issue #52).
+     */
+    static void openLink(Context c, String url) {
+        try {
+            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+            if (!(c instanceof android.app.Activity)) i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+        } catch (Exception e) {
+            android.widget.Toast.makeText(c, R.string.ui_no_app_for_link, android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Outlined mono chip with a trailing expand icon. */
+    static LinearLayout chip(Context c, String s) {
+        LinearLayout l = row(c);
+        l.setPaddingRelative(dp(c, 10), dp(c, 4), dp(c, 6), dp(c, 4));
+        l.setBackground(rounded(c, CARD, 14));
+        TextView t = single(monoText(c, s, 12, TEXT2));
+        l.addView(t, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1)); // a chip short of room shortens its text, not the icon
+        ImageView i = icon(c, R.drawable.ms_expand_more, MUTED, 16);
+        l.addView(i);
+        return l;
+    }
+
+    /** The "Linux tools" chip beside a chat's model chip: a terminal icon and the name (see paintLinuxChip). */
+    static LinearLayout linuxChip(Context c) {
+        LinearLayout l = row(c);
+        l.setPaddingRelative(dp(c, 6), dp(c, 3), dp(c, 8), dp(c, 3));
+        l.addView(icon(c, R.drawable.ms_terminal, MUTED, 14));
+        TextView t = single(monoText(c, c.getString(R.string.chat_linux_tools), 12, MUTED));
+        t.setPaddingRelative(dp(c, 4), 0, 0, 0);
+        l.addView(t);
+        return l;
+    }
+
+    /** On: accent, like the agent pickers' "default" tag; off: outlined and muted, like the model chip. */
+    static void paintLinuxChip(Context c, LinearLayout chip, boolean on) {
+        int color = on ? ACCENT_TEXT : MUTED;
+        ((ImageView) chip.getChildAt(0)).setImageTintList(ColorStateList.valueOf(color));
+        ((TextView) chip.getChildAt(1)).setTextColor(color);
+        chip.setBackground(rounded(c, on ? ACCENT_SOFT : CARD, 14));
+        chip.setSelected(on); // for TalkBack: on reads as selected
+    }
+
+    /**
+     * The line under a chat's header that says how the chat asks before its agent's actions (see Session.approvals),
+     * and opens the choice: a shield, "Approvals · Ask", a chevron. Paint it with paintApprovals.
+     */
+    static LinearLayout approvalsLine(Context c) {
+        LinearLayout l = row(c);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPaddingRelative(dp(c, 16), dp(c, 6), dp(c, 12), dp(c, 6));
+        l.addView(icon(c, R.drawable.ms_shield_person, MUTED, 15));
+        TextView t = single(text(c, "", 13, MUTED));
+        t.setPaddingRelative(dp(c, 8), 0, dp(c, 4), 0);
+        l.addView(t, weight1());
+        l.addView(icon(c, R.drawable.ms_expand_more, MUTED, 16));
+        return l;
+    }
+
+    /** The choice's short name: Ask, Routine allowed, Always ask. */
+    static String approvalsName(Context c, String choice) {
+        return c.getString("routine".equals(choice) ? R.string.chat_approvals_routine
+                : "strict".equals(choice) ? R.string.chat_approvals_strict : R.string.chat_approvals_ask);
+    }
+
+    /** Ask: quiet. Any other choice stands out in the accent, so it can't be on without being seen. */
+    static void paintApprovals(Context c, LinearLayout line, String choice) {
+        boolean own = !choice.isEmpty();
+        int color = own ? ACCENT_TEXT : MUTED;
+        ((ImageView) line.getChildAt(0)).setImageTintList(ColorStateList.valueOf(color));
+        TextView t = (TextView) line.getChildAt(1);
+        t.setText(c.getString(R.string.chat_approvals) + " · " + approvalsName(c, choice));
+        t.setTextColor(color);
+        t.setTypeface(sans(c, own ? 600 : 400));
+        ((ImageView) line.getChildAt(2)).setImageTintList(ColorStateList.valueOf(color));
+        line.setBackgroundColor(own ? ACCENT_SOFT : 0x00000000);
+    }
+
+    /** A red note with a warning icon (what could go wrong with a setting). */
+    static LinearLayout warning(Context c, String s) {
+        LinearLayout w = row(c);
+        w.setGravity(Gravity.TOP);
+        w.setPaddingRelative(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10));
+        w.setBackground(rounded(c, ERR_SOFT, 14));
+        w.addView(icon(c, R.drawable.ms_warning, ERR, 18));
+        TextView t = text(c, s, 13, ERR);
+        t.setPaddingRelative(dp(c, 10), 0, 0, 0);
+        w.addView(t, weight1());
+        return w;
+    }
+
+    /** Lays its children out in rows, left to right (right to left in RTL), wrapping when one doesn't fit: chips. */
+    static final class Flow extends ViewGroup {
+        private final int gap;
+
+        Flow(Context c, int gapDp) {
+            super(c);
+            gap = dp(c, gapDp);
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int max = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+            int x = 0, y = 0, rowH = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                if (v.getVisibility() == GONE) continue;
+                measureChild(v, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                if (x > 0 && x + v.getMeasuredWidth() > max) {
+                    x = 0;
+                    y += rowH + gap;
+                    rowH = 0;
+                }
+                x += v.getMeasuredWidth() + gap;
+                rowH = Math.max(rowH, v.getMeasuredHeight());
+            }
+            setMeasuredDimension(MeasureSpec.getSize(widthSpec), y + rowH + getPaddingTop() + getPaddingBottom());
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int max = r - l - getPaddingLeft() - getPaddingRight();
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            int x = 0, y = getPaddingTop(), rowH = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                if (v.getVisibility() == GONE) continue;
+                int w = v.getMeasuredWidth(), h = v.getMeasuredHeight();
+                if (x > 0 && x + w > max) {
+                    x = 0;
+                    y += rowH + gap;
+                    rowH = 0;
+                }
+                int left = rtl ? r - l - getPaddingRight() - x - w : getPaddingLeft() + x;
+                v.layout(left, y, left + w, y + h);
+                x += w + gap;
+                rowH = Math.max(rowH, h);
+            }
+        }
+    }
+
+    /** A plain flat row with a ripple (for list rows). */
+    static LinearLayout listRow(Context c) {
+        LinearLayout r = row(c);
+        r.setPaddingRelative(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 12));
+        r.setBackgroundResource(ripple(c, false));
+        r.setGravity(Gravity.TOP);
+        return r;
+    }
+
+    interface Toggle {
+        void onToggle(boolean on);
+    }
+
+    /** Title + subtitle with a switch on the right. */
+    /** Accessibility extra that marks a view (and everything inside it) as off-limits to agents. */
+    static final String PROTECTED = "app.buddy.protected";
+
+    /**
+     * Agents may never tap or type in this view, even when "Let agents tap Buddy's screens" is on (see Guard).
+     * Invisible to the user and to screen readers: it's only an extra on the accessibility node.
+     */
+    static <T extends View> T protect(T v) {
+        v.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.getExtras().putBoolean(PROTECTED, true);
+            }
+        });
+        return v;
+    }
+
+    static LinearLayout switchRow(Context c, String title, String sub, boolean on, Toggle l) {
+        LinearLayout r = row(c);
+        r.setPaddingRelative(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
+        r.setBackgroundResource(ripple(c, false));
+        LinearLayout texts = column(c);
+        texts.addView(title(c, title, 15));
+        if (sub != null && !sub.isEmpty()) {
+            TextView s = text(c, sub, 13, MUTED);
+            s.setPaddingRelative(0, dp(c, 2), dp(c, 12), 0);
+            texts.addView(s);
+        }
+        r.addView(texts, weight1());
+        final FrameLayout track = new FrameLayout(c);
+        final View knob = new View(c);
+        final boolean[] state = {on};
+        Runnable paint = () -> {
+            track.setBackground(rounded(c, state[0] ? ACCENT : CARD2, 14));
+            knob.setBackground(oval(state[0] ? ON_ACCENT : MUTED));
+            FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(dp(c, 20), dp(c, 20),
+                    Gravity.CENTER_VERTICAL | (state[0] ? Gravity.END : Gravity.START));
+            kp.leftMargin = kp.rightMargin = dp(c, 4);
+            knob.setLayoutParams(kp);
+        };
+        track.addView(knob);
+        paint.run();
+        r.addView(track, new LinearLayout.LayoutParams(dp(c, 48), dp(c, 28)));
+        r.setOnClickListener(v -> {
+            state[0] = !state[0];
+            paint.run();
+            l.onToggle(state[0]);
+        });
+        return r;
+    }
+
+    /** A 36×36 tile with an icon in a colour of its own, on that colour's soft shade: what a row is about, at a glance. */
+    static View tintTile(Context c, int res, int color) {
+        FrameLayout ic = new FrameLayout(c);
+        ic.setBackground(rounded(c, Theme.withAlpha(color, 0x29), 11));
+        ic.addView(icon(c, res, color, 20), new FrameLayout.LayoutParams(dp(c, 20), dp(c, 20), Gravity.CENTER));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 36));
+        p.setMarginEnd(dp(c, 12));
+        ic.setLayoutParams(p);
+        return ic;
+    }
+
+    /** A switch row (see switchRow) with a tinted icon tile before its text. */
+    static LinearLayout iconSwitchRow(Context c, int icon, int color, String title, String sub, boolean on, Toggle l) {
+        LinearLayout r = switchRow(c, title, sub, on, l);
+        r.setPaddingRelative(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
+        r.addView(tintTile(c, icon, color), 0);
+        return r;
+    }
+
+    /** A row that opens something: a tinted icon tile, a title, a line under it, a chevron. */
+    static LinearLayout iconLinkRow(Context c, int icon, int color, String title, String sub) {
+        LinearLayout r = row(c);
+        r.setPaddingRelative(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
+        r.setBackgroundResource(ripple(c, false));
+        r.addView(tintTile(c, icon, color));
+        LinearLayout texts = column(c);
+        texts.addView(title(c, title, 15));
+        if (sub != null && !sub.isEmpty()) {
+            TextView s = text(c, sub, 13, MUTED);
+            s.setPaddingRelative(0, dp(c, 2), dp(c, 12), 0);
+            texts.addView(s);
+        }
+        r.addView(texts, weight1());
+        r.addView(icon(c, R.drawable.ms_chevron_right, MUTED, 22));
+        return r;
+    }
+
+    /** A group of rows inside a sheet (the sheet is CARD: the group is a shade apart), under a small label. */
+    static LinearLayout sheetGroup(Context c, LinearLayout into, String label) {
+        TextView t = text(c, label, 12, MUTED);
+        t.setTypeface(sans(c, 600));
+        t.setPaddingRelative(dp(c, 4), dp(c, 16), dp(c, 4), dp(c, 8));
+        into.addView(t, full());
+        LinearLayout g = column(c);
+        g.setBackground(rounded(c, BG, 18)); // (BG, not CARD2: a switch that is off is CARD2)
+        g.setClipToOutline(true);
+        into.addView(g, full());
+        return g;
+    }
+
+    /** A small one-line segmented control (fits next to an app name). */
+    static LinearLayout compact(android.content.Context c, String[][] options, String selected, Pick l) {
+        LinearLayout box = row(c);
+        box.setPaddingRelative(dp(c, 2), dp(c, 2), dp(c, 2), dp(c, 2));
+        box.setBackground(rounded(c, CARD, 10));
+        for (String[] o : options) {
+            boolean on = o[0].equals(selected);
+            TextView t = text(c, o[1], 12, on ? TEXT : MUTED);
+            t.setSingleLine(true);
+            t.setTypeface(sans(c, on ? 600 : 500));
+            t.setGravity(Gravity.CENTER);
+            t.setPaddingRelative(dp(c, 9), dp(c, 6), dp(c, 9), dp(c, 6));
+            if (on) t.setBackground(rounded(c, CARD2, 8));
+            else t.setBackgroundResource(ripple(c, false));
+            t.setOnClickListener(v -> {
+                if (!on) l.onPick(o[0]);
+            });
+            box.addView(t);
+        }
+        return box;
+    }
+
+    interface Pick {
+        void onPick(String value);
+    }
+
+    /** Segmented control: options are {value, label}. */
+    static LinearLayout segmented(Context c, String[][] options, String selected, boolean monoLabels, Pick l) {
+        return segmented(c, options, selected, monoLabels, l, null, null);
+    }
+
+    /**
+     * Like {@link #segmented(Context, String[][], String, boolean, Pick)}, but the options in {@code disabled} are
+     * dimmed and can't be picked: tapping one calls {@code whyNot} (e.g. to say what to set up first).
+     */
+    static LinearLayout segmented(Context c, String[][] options, String selected, boolean monoLabels, Pick l,
+                                  java.util.Set<String> disabled, Pick whyNot) {
+        LinearLayout box = row(c);
+        box.setPaddingRelative(dp(c, 3), dp(c, 3), dp(c, 3), dp(c, 3));
+        box.setBackground(rounded(c, BG, 14));
+        for (String[] o : options) {
+            boolean on = o[0].equals(selected);
+            TextView t = text(c, o[1], 14, on ? TEXT : MUTED);
+            t.setTypeface(monoLabels ? mono(c, on ? 600 : 400) : sans(c, on ? 600 : 500));
+            t.setGravity(Gravity.CENTER);
+            int side = dp(c, options.length > 4 ? 4 : 10);
+            t.setPaddingRelative(side, dp(c, 8), side, dp(c, 8));
+            // one line; a label too long for its segment (often a translation) shrinks instead of wrapping
+            t.setMaxLines(1);
+            t.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            if (on) t.setBackground(rounded(c, CARD2, 11));
+            else t.setBackgroundResource(ripple(c, false));
+            boolean off = !on && disabled != null && disabled.contains(o[0]);
+            if (off) t.setAlpha(0.38f);
+            t.setOnClickListener(v -> {
+                if (off) {
+                    if (whyNot != null) whyNot.onPick(o[0]);
+                } else if (!on) l.onPick(o[0]);
+            });
+            box.addView(t, weight1());
+        }
+        return box;
+    }
+
+    /**
+     * Tabs across the top of a screen: an icon over its label, and a line under the one that's open. options are
+     * {value, label, icon (R.drawable)}. Five fit a narrow phone: a label stays on one line and shrinks before it
+     * would wrap. A screen reader hears the label, the tab's place and whether it's the open one.
+     */
+    static LinearLayout tabs(Context c, Object[][] options, String selected, Pick l) {
+        LinearLayout bar = row(c);
+        for (int i = 0; i < options.length; i++) {
+            Object[] o = options[i];
+            String label = (String) o[1];
+            boolean on = o[0].equals(selected);
+            LinearLayout t = column(c);
+            t.setGravity(Gravity.CENTER_HORIZONTAL);
+            t.setPaddingRelative(dp(c, 2), dp(c, 8), dp(c, 2), 0);
+            t.setBackgroundResource(ripple(c, false));
+            t.addView(icon(c, (Integer) o[2], on ? ACCENT_TEXT : MUTED, 22));
+            TextView name = text(c, label, 12, on ? TEXT : MUTED);
+            name.setTypeface(sans(c, on ? 600 : 500));
+            name.setGravity(Gravity.CENTER);
+            name.setMaxLines(1);
+            // (a height of its own: the shrinking needs both sides fixed)
+            name.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 20));
+            np.topMargin = dp(c, 2);
+            t.addView(name, np);
+            View line = new View(c);
+            line.setBackground(corners(c, on ? ACCENT : 0x00000000, 2, 2, 0, 0));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 3));
+            lp.topMargin = dp(c, 5);
+            lp.setMarginStart(dp(c, 8));
+            lp.setMarginEnd(dp(c, 8));
+            t.addView(line, lp);
+            t.setContentDescription(c.getString(R.string.ui_tab, label, i + 1, options.length));
+            t.setSelected(on);
+            t.setOnClickListener(v -> {
+                if (!on) l.onPick((String) o[0]);
+            });
+            bar.addView(t, weight1());
+        }
+        return bar;
+    }
+
+    /** A fact with a small icon before it (what a connection gives, costs, keeps): the text wraps beside the icon. */
+    static LinearLayout fact(Context c, int icon, String s) {
+        LinearLayout r = row(c);
+        r.setGravity(Gravity.TOP);
+        ImageView i = icon(c, icon, MUTED, 18);
+        ((LinearLayout.LayoutParams) i.getLayoutParams()).topMargin = dp(c, 1); // level with the first line of text
+        r.addView(i);
+        TextView t = text(c, s, 14, TEXT2);
+        t.setPaddingRelative(dp(c, 10), 0, 0, 0);
+        r.addView(t, weight1());
+        return r;
+    }
+
+    /** A 40×40 tile with an icon, for something that isn't an agent (see agentTile). */
+    static View iconTile(Context c, int res) {
+        FrameLayout ic = new FrameLayout(c);
+        ic.setBackground(rounded(c, CARD2, 11));
+        ic.addView(icon(c, res, TEXT, 20), new FrameLayout.LayoutParams(dp(c, 20), dp(c, 20), Gravity.CENTER));
+        ic.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)));
+        return ic;
+    }
+
+    /** A radio button's look (for lists of choices in sheets). */
+    static View radio(Context c, boolean on) {
+        FrameLayout f = new FrameLayout(c);
+        f.setBackground(outlined(c, 0x00000000, 11, on ? ACCENT : MUTED, 2));
+        if (on) {
+            View in = new View(c);
+            in.setBackground(oval(ACCENT));
+            f.addView(in, new FrameLayout.LayoutParams(dp(c, 10), dp(c, 10), Gravity.CENTER));
+        }
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 22), dp(c, 22)));
+        return f;
+    }
+
+    /**
+     * Settings → Chats on Default (issue #20): for each agent that's signed in, what a chat uses while its model is
+     * "Default": the agent's own default, one of its models, or a service's.
+     */
+    static void defaultsSheet(Activity a) {
+        LinearLayout c = column(a);
+        c.addView(title(a, a.getString(R.string.api_keys_defaults), 18));
+        TextView info = text(a, a.getString(R.string.api_keys_defaults_info), 13, MUTED);
+        info.setPaddingRelative(0, dp(a, 4), 0, dp(a, 8));
+        c.addView(info);
+        final Dialog[] d = new Dialog[1];
+        for (Account acc : Account.ALL) {
+            final String agent = acc.agent;
+            if (!SetupState.signedIn(a, agent)) continue;
+            LinearLayout r = row(a);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPaddingRelative(0, dp(a, 8), 0, dp(a, 8));
+            r.setBackgroundResource(ripple(a, false));
+            r.addView(agentTile(a, agent));
+            LinearLayout t = column(a);
+            t.setPaddingRelative(dp(a, 12), 0, dp(a, 8), 0);
+            t.addView(title(a, Account.nameOf(agent), 15));
+            String now = Models.agentDefault(agent);
+            t.addView(single(monoText(a, now.isEmpty() ? a.getString(R.string.api_keys_own_default) : Models.label(agent, now), 12, MUTED)));
+            r.addView(t, weight1());
+            r.addView(icon(a, R.drawable.ms_chevron_right, MUTED, 22));
+            r.setOnClickListener(v -> {
+                d[0].dismiss();
+                pickDefault(a, agent, () -> defaultsSheet(a));
+            });
+            c.addView(r, full());
+        }
+        d[0] = bottomSheet(a, c);
+        d[0].show();
+    }
+
+    /** The model sheet, for an agent's default: "" is the agent's own default. after: once one is picked. */
+    static void pickDefault(Activity a, String agent, Runnable after) {
+        modelSheet(a, agent, Models.agentDefault(agent), Models.defaultHint(agent), pick -> {
+            Prefs.setAgentDefault(a, agent, pick);
+            ChatHub.get(a).changed();
+            if (after != null) after.run();
+        });
+    }
+
+    /**
+     * Pick a model for an agent: its list ("" first, described by defaultHint) or any model name typed in. The pick goes
+     * to l; nothing happens if the sheet is closed.
+     */
+    /** Lists longer than this get a search field (an API service like OpenRouter lists hundreds of models, issue #58). */
+    static final int SEARCH_FROM = 10;
+
+    /**
+     * A search field over a list: each entry is {row, what it's found by (lower case), its heading or null}. Rows that
+     * don't contain what's typed hide, and a heading hides with the last of its rows. Entries may be added after.
+     */
+    static android.widget.EditText searchBox(Context c, String hint, java.util.function.Consumer<String> onQuery) {
+        final android.widget.EditText et = new android.widget.EditText(c);
+        Ui.caret(et);
+        et.setHint(hint);
+        et.setHintTextColor(MUTED);
+        et.setTextColor(TEXT);
+        et.setTextSize(14);
+        et.setSingleLine(true);
+        et.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        et.setPaddingRelative(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10));
+        et.setBackground(outlined(c, BG, 12, OUTLINE, 1));
+        et.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int n) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int n) {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                onQuery.accept(s.toString().trim().toLowerCase(java.util.Locale.ROOT));
+            }
+        });
+        return et;
+    }
+
+    /**
+     * A picker's rows, made only when they are to be seen: a service can list thousands of models, and a view for each
+     * froze the screen. The first hundred show (and the picked one); the search box finds the others.
+     */
+    static final class Rows {
+        private static final int MAX = 100;
+        private final Context c;
+        private final LinearLayout into;
+        private final List<Object[]> rows = new java.util.ArrayList<>(); // {key, picked, maker, its box, its heading, the view}
+        private final TextView more;
+        private LinearLayout box;
+        private View heading;
+
+        /** size: how many rows may come (a search box goes on top from SEARCH_FROM on), top: its margin above, in dp. */
+        Rows(Context c, LinearLayout into, int size, int top) {
+            this.c = c;
+            this.into = into;
+            if (size > SEARCH_FROM) {
+                android.widget.EditText et = searchBox(c, c.getString(R.string.chat_model_search), this::show);
+                LinearLayout.LayoutParams p = full();
+                p.topMargin = dp(c, top);
+                into.addView(et, p);
+            }
+            more = text(c, "", 13, MUTED);
+            more.setPaddingRelative(dp(c, 4), dp(c, 10), dp(c, 4), dp(c, 10));
+        }
+
+        void head(View h) {
+            into.addView(h);
+            heading = h;
+            box = null;
+        }
+
+        void add(String key, boolean picked, java.util.function.Supplier<View> make) {
+            if (box == null) {
+                box = column(c);
+                into.addView(box, full());
+            }
+            rows.add(new Object[]{key, picked, make, box, heading, null});
+        }
+
+        void done() {
+            into.addView(more, full());
+            show("");
+        }
+
+        @SuppressWarnings("unchecked")
+        private void show(String q) {
+            Map<View, Boolean> heads = new HashMap<>();
+            Map<View, Integer> made = new HashMap<>(); // (how many rows a box has before this one)
+            int n = 0, left = 0;
+            for (Object[] r : rows) {
+                boolean hit = q.isEmpty() || ((String) r[0]).contains(q), show = hit && (n < MAX || (Boolean) r[1]);
+                if (show) n++;
+                else if (hit) left++;
+                LinearLayout b = (LinearLayout) r[3];
+                int at = made.getOrDefault(b, 0);
+                if (show && r[5] == null) {
+                    r[5] = ((java.util.function.Supplier<View>) r[2]).get();
+                    b.addView((View) r[5], at, full());
+                }
+                if (r[5] != null) {
+                    ((View) r[5]).setVisibility(show ? View.VISIBLE : View.GONE);
+                    made.put(b, at + 1);
+                }
+                if (r[4] != null) heads.merge((View) r[4], show, Boolean::logicalOr);
+            }
+            for (Map.Entry<View, Boolean> h : heads.entrySet()) h.getKey().setVisibility(h.getValue() ? View.VISIBLE : View.GONE);
+            more.setText(c.getString(R.string.models_more, java.text.NumberFormat.getIntegerInstance().format(left)));
+            more.setVisibility(left > 0 ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** What a model row is found by: its name and its id. */
+    static String modelKey(String[] o) {
+        return (o[1] + " " + o[0]).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    static void modelSheet(Activity a, String backend, String current, String defaultHint, Pick l) {
+        modelSheet(a, backend, current, defaultHint, true, l);
+    }
+
+    /** services: also the models of the services saved in Buddy (not for runs outside a chat, like the reviewer's). */
+    static void modelSheet(Activity a, String backend, String current, String defaultHint, boolean services, Pick l) {
+        final Dialog[] d = new Dialog[1];
+        Models.refresh(a, () -> { // a service's list changed meanwhile: the sheet again, with it
+            if (d[0] == null || !d[0].isShowing() || a.isFinishing()) return;
+            d[0].dismiss();
+            modelSheet(a, backend, current, defaultHint, services, l);
+        });
+        LinearLayout c = column(a);
+        TextView h = title(a, a.getString(R.string.chat_model_title, Account.nameOf(backend)), 18);
+        h.setPaddingRelative(0, 0, 0, dp(a, 8));
+        c.addView(h);
+        boolean known = false;
+        java.util.List<String[]> options = Models.options(backend, services);
+        Rows rows = new Rows(a, c, options.size(), 0);
+        for (final String[] o : options) {
+            if (o[0] == null) { // a service's models
+                TextView sl = sectionLabel(a, o[1]);
+                sl.setPaddingRelative(0, dp(a, 14), 0, dp(a, 2));
+                rows.head(sl);
+                continue;
+            }
+            boolean on = o[0].equals(current);
+            known |= on;
+            rows.add(modelKey(o), on, () -> {
+            LinearLayout r = row(a);
+            r.setPaddingRelative(dp(a, 4), dp(a, 10), dp(a, 4), dp(a, 10));
+            r.setBackgroundResource(ripple(a, false));
+            r.addView(radio(a, on));
+            LinearLayout t = column(a);
+            t.setPaddingRelative(dp(a, 14), 0, 0, 0);
+            t.addView(title(a, o[1], 15));
+            t.addView(single(monoText(a, Models.detail(backend, o[0], defaultHint), 12, MUTED)));
+            r.addView(t, weight1());
+            r.setOnClickListener(v -> {
+                d[0].dismiss();
+                l.onPick(o[0]);
+            });
+            return r;
+            });
+        }
+        rows.done();
+        LinearLayout other = row(a);
+        other.setPaddingRelative(0, dp(a, 10), 0, 0);
+        final android.widget.EditText et = new android.widget.EditText(a);
+        Ui.caret(et);
+        et.setHint(a.getString(R.string.chat_model_other_hint, Models.example(backend)));
+        et.setHintTextColor(MUTED);
+        et.setTextColor(TEXT);
+        et.setTextSize(14);
+        et.setTypeface(mono(a, 400));
+        et.setSingleLine(true);
+        if (!known) et.setText(current);
+        et.setPaddingRelative(dp(a, 12), dp(a, 10), dp(a, 12), dp(a, 10));
+        et.setBackground(outlined(a, BG, 12, OUTLINE, 1));
+        other.addView(et, weight1());
+        Button use = button(a, a.getString(R.string.chat_model_use), true);
+        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(a, 44));
+        up.setMarginStart(dp(a, 8));
+        other.addView(use, up);
+        use.setOnClickListener(v -> {
+            d[0].dismiss();
+            l.onPick(et.getText().toString().trim());
+        });
+        c.addView(other, full());
+        d[0] = bottomSheet(a, c);
+        d[0].show();
+    }
+
+    /** Terminal-style block with an accent "$ " prompt. */
+    static TextView codeBlock(Context c, String cmd) {
+        TextView t = monoText(c, "", 12, CODE_TEXT);
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder("$ " + cmd);
+        sb.setSpan(new android.text.style.ForegroundColorSpan(ACCENT), 0, 2, 0);
+        t.setText(sb);
+        t.setLineSpacing(0, 1.4f);
+        t.setPaddingRelative(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 12));
+        t.setBackground(rounded(c, CODE, 12));
+        return t;
+    }
+
+    static ProgressBar thinBar(Context c) {
+        ProgressBar p = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
+        p.setIndeterminate(true);
+        p.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
+        p.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 2)));
+        return p;
+    }
+
+    /**
+     * Make web links and email addresses in t tappable, opened with a new task (for the bubble, which isn't an
+     * activity). Then runs before each one opens (e.g. to fold the panel).
+     */
+    static void linkifyForService(TextView t, Runnable then) {
+        android.text.SpannableString s = new android.text.SpannableString(t.getText());
+        boolean found = android.text.util.Linkify.addLinks(s, android.text.util.Linkify.WEB_URLS | android.text.util.Linkify.EMAIL_ADDRESSES);
+        dropFileLinks(s);
+        for (android.text.style.URLSpan u : s.getSpans(0, s.length(), android.text.style.URLSpan.class)) {
+            int a = s.getSpanStart(u), b = s.getSpanEnd(u);
+            s.removeSpan(u);
+            s.setSpan(new LinkSpan(u.getURL(), then), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        // markdown links (see markdown) are LinkSpans already
+        if (!found && s.getSpans(0, s.length(), LinkSpan.class).length == 0) return;
+        t.setText(s);
+        t.setLinkTextColor(ACCENT_TEXT);
+        t.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+    }
+
+    /**
+     * A markdown link, [text](https://…); one level of parentheses in the address too (Wikipedia's have them). Or to a
+     * file in Buddy's Linux, [answers](/root/.buddy/work/…/answers.md): its text, which opens Files where it is.
+     * Antigravity writes those as file:///root/…: the same (before, the whole link showed as typed).
+     */
+    private static final java.util.regex.Pattern MD_LINK = java.util.regex.Pattern.compile(
+            "\\[([^\\[\\]\\n]+)\\]\\((https?://[^\\s()]*(?:\\([^\\s()]*\\)[^\\s()]*)*|(?:file://)?~?/[^\\s()]+)\\)");
+
+    /**
+     * Endings of file names that are also internet domains (answers.md, setup.py, run.sh, a.zip): Android's link
+     * finder takes a file's name for a web address. Such a "link" without http:// or www. in front isn't one.
+     */
+    private static final java.util.Set<String> FILE_ENDINGS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "md", "py", "sh", "rs", "zip", "mov", // (not .pl or .so: sites, allegro.pl, notion.so) "js", "ts", "kt", "kts", "java", "json", "txt", "csv",
+            "pdf", "apk", "log", "xml", "yml", "yaml", "toml", "ini", "conf", "lock", "sql", "db", "gz", "tar", "png",
+            "jpg", "jpeg", "gif", "webp", "mp3", "mp4", "c", "h", "cpp", "go", "rb", "gradle", "env", "cfg", "dart"));
+
+    /** The web links Android found in s that are files' names (see FILE_ENDINGS), taken out again. */
+    static void dropFileLinks(android.text.Spannable s) {
+        for (android.text.style.URLSpan u : s.getSpans(0, s.length(), android.text.style.URLSpan.class)) {
+            int a = s.getSpanStart(u), b = s.getSpanEnd(u);
+            if (a < 0 || b <= a) continue;
+            if (s.getSpans(a, b, MathRender.Mark.class).length > 0) { // (part of a formula's source: not a link)
+                s.removeSpan(u);
+                continue;
+            }
+            String t = s.subSequence(a, b).toString().toLowerCase(java.util.Locale.ROOT);
+            if (t.contains("://") || t.startsWith("www.") || t.contains("@")) continue;
+            String host = t.split("[/?#]", 2)[0];
+            String end = host.substring(host.lastIndexOf('.') + 1);
+            // (in a path, or a file's name alone: answers.md, /root/…/setup.py; with a path after it, as docs.rs/tokio,
+            // it is a site)
+            if ((FILE_ENDINGS.contains(end) && host.equals(t)) || (a > 0 && s.charAt(a - 1) == '/')) s.removeSpan(u);
+        }
+    }
+
+    /**
+     * What Buddy downloads, with F-Droid's notice in its build: downloaded programs (Buddy's Linux, the agents, the
+     * browser) come from their makers, not from F-Droid, and F-Droid asks that users know this before they agree.
+     */
+    static String downloadNote(Context c, String s) {
+        return Flavor.FDROID ? s + "\n" + c.getString(R.string.fdroid_download_note) : s;
+    }
+
+    /**
+     * The same in plain text, for one-line previews (the bubble's pill, chat lists, notifications, search): [text](url)
+     * becomes text, **bold** bold, and so on; a formula shows as readable text (MathText.readable: $e^{i\pi}$ as
+     * e^(iπ)), as nothing draws it there.
+     */
+    static String linkText(String text) {
+        return markdown(text, null, PLAIN).toString();
+    }
+
+    /** Plain text as linkText, with formulas as written (their LaTeX, delimiters too): what a copy gives. */
+    static String copyText(String text) {
+        return markdown(text, null, PLAIN_TEX).toString();
+    }
+
+    /** markdown's ways: formatted (formulas drawn), plain with formulas as text, plain with formulas as written. */
+    private static final int FORMATTED = 0, PLAIN = 1, PLAIN_TEX = 2;
+
+    private static final java.util.regex.Pattern MD_INLINE = java.util.regex.Pattern.compile(
+            "`([^`\\n]+)`" // 1: code
+                    + "|!\\[([^\\[\\]\\n]*)\\]\\(([^\\s()]+)\\)" // 2, 3: an image (shown under the reply, see ChatHub.pictures)
+                    + "|" + MD_LINK.pattern() // 4, 5: a link
+                    + "|\\*\\*(?!\\s)(.+?)\\*\\*|__(?!\\s)(.+?)__" // 6, 7: bold
+                    + "|~~(.+?)~~" // 8: struck through
+                    + "|(?<![\\w*])\\*(?![\\s*])(.+?)(?<!\\s)\\*(?![\\w*])" // 9: italic; not a * b * c
+                    + "|(?<![\\w_])_(?![\\s_])(.+?)(?<!\\s)_(?![\\w_])" // 10: italic; not snake_case
+                    + "|" + MathText.INLINE); // 11, 12, 13: a formula, \(…\), $$…$$ or $…$ (see MathText)
+    private static final java.util.regex.Pattern MD_HEADING = java.util.regex.Pattern.compile("#{1,6}\\s+(.*?)\\s*#*\\s*"),
+            MD_BULLET = java.util.regex.Pattern.compile("(\\s*)[-*+]\\s+(.*)"),
+            MD_NUMBER = java.util.regex.Pattern.compile("(\\s*)(\\d{1,3}[.)])\\s+(.*)"),
+            MD_RULE = java.util.regex.Pattern.compile("\\s*([-*_])(\\s*\\1){2,}\\s*"),
+            MD_TABLE_LINE = java.util.regex.Pattern.compile("\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?\\s*");
+
+    /**
+     * An agent's reply in Markdown, as formatted text: headings, bold, italic, struck through, `code` and code blocks,
+     * lists, quotes, rules, tables (monospaced) and links, [text](url): the text, opening the address when tapped
+     * (bare addresses are left to Linkify). Then runs before a link opens (e.g. to fold the panel).
+     */
+    static CharSequence markdown(String text, Runnable then) {
+        return markdown(text, then, FORMATTED);
+    }
+
+    private static CharSequence markdown(String text, Runnable then, int plain) {
+        android.text.SpannableStringBuilder out = new android.text.SpannableStringBuilder();
+        String[] lines = text.split("\n", -1);
+        int code = -1; // where the open code block started
+        for (int i = 0; i < lines.length; i++) {
+            String l = lines[i];
+            int start = out.length();
+            java.util.regex.Matcher m;
+            String[] block;
+            String tex;
+            if (l.trim().startsWith("```")) {
+                if (code < 0) {
+                    code = start;
+                    continue;
+                }
+                if (out.length() > code && out.charAt(out.length() - 1) == '\n') out.delete(out.length() - 1, out.length());
+                monospace(out, code, out.length());
+                code = -1;
+            } else if (code >= 0) {
+                out.append(l);
+            } else if (plain == FORMATTED && (block = MathText.block(lines, i)) != null
+                    && (tex = MathText.forEngine(block[1])) != null) {
+                // a formula on lines of its own, where it can't have a strip (Ui.mathBlock): in the text, made to fit
+                out.append(block[2]);
+                math(out, start, block[1], tex, true, false);
+                i = Integer.parseInt(block[0]);
+            } else if (plain == PLAIN && (block = MathText.block(lines, i)) != null
+                    && MathText.forEngine(block[1]) != null) {
+                // (one the chat draws, on one line; one it shows as written stays so here too)
+                out.append(MathText.readable(block[1]));
+                i = Integer.parseInt(block[0]);
+            } else if ((m = MD_HEADING.matcher(l)).matches()) {
+                inline(out, m.group(1), then, plain);
+                int level = l.indexOf(' ');
+                set(out, new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start);
+                set(out, new android.text.style.RelativeSizeSpan(level == 1 ? 1.25f : level == 2 ? 1.15f : 1.05f), start);
+            } else if (MD_RULE.matcher(l).matches()) {
+                out.append("――――――");
+                set(out, new android.text.style.ForegroundColorSpan(MUTED), start);
+            } else if ((m = MD_BULLET.matcher(l)).matches()) {
+                indent(out, m.group(1));
+                out.append("•  ");
+                inline(out, m.group(2), then, plain);
+            } else if ((m = MD_NUMBER.matcher(l)).matches()) {
+                indent(out, m.group(1));
+                out.append(m.group(2)).append(' ');
+                inline(out, m.group(3), then, plain);
+            } else if (l.startsWith(">")) {
+                inline(out, l.replaceFirst(">\\s?", ""), then, plain);
+                set(out, new android.text.style.QuoteSpan(MUTED), start);
+            } else if (tableLine(l)) {
+                int j = i;
+                while (j + 1 < lines.length && tableLine(lines[j + 1])) j++;
+                table(out, lines, i, j, then, plain);
+                i = j;
+            } else {
+                inline(out, l, then, plain);
+            }
+            if (i < lines.length - 1) out.append('\n');
+        }
+        if (code >= 0) monospace(out, code, out.length()); // never closed
+        return out;
+    }
+
+    /**
+     * A reply split at its tables, quotes and formulas, in order: {"text", Markdown}, {"table", its lines}, {"quote",
+     * its text without the "> "} and {"math", its lines as written, the tex} (a formula on lines of its own, see
+     * MathText.block; shown by mathBlock). A table is a heading line, a |---|---| line under it, and rows; lines inside
+     * a fenced code block are never one.
+     */
+    static java.util.List<String[]> tableParts(String text) {
+        java.util.List<String[]> parts = new java.util.ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        String[] lines = text.split("\n", -1);
+        boolean code = false;
+        for (int i = 0; i < lines.length; i++) {
+            String l = lines[i];
+            if (l.trim().startsWith("```")) code = !code;
+            String[] block = code ? null : MathText.block(lines, i);
+            if (block != null && MathText.forEngine(block[1]) != null) {
+                textPart(parts, cur);
+                parts.add(new String[]{"math", block[2], block[1]});
+                i = Integer.parseInt(block[0]);
+                continue;
+            }
+            if (!code && tableLine(l) && i + 1 < lines.length && tableLine(lines[i + 1])
+                    && MD_TABLE_LINE.matcher(lines[i + 1]).matches()) {
+                int j = i + 1;
+                while (j + 1 < lines.length && tableLine(lines[j + 1])) j++;
+                textPart(parts, cur);
+                StringBuilder t = new StringBuilder();
+                for (int k = i; k <= j; k++) t.append(k > i ? "\n" : "").append(lines[k].trim());
+                parts.add(new String[]{"table", t.toString()});
+                i = j;
+                continue;
+            }
+            // a quote ("> " lines): a box of its own with a copy button, as it is often a reply to paste somewhere
+            // (indented too, as the web view's; a quote with nothing in it stays as it was written)
+            if (!code && l.trim().startsWith(">") && !l.trim().replaceFirst("^>+", "").trim().isEmpty()) {
+                textPart(parts, cur);
+                StringBuilder q = new StringBuilder();
+                for (; i < lines.length && lines[i].trim().startsWith(">"); i++)
+                    q.append(q.length() > 0 ? "\n" : "").append(lines[i].trim().replaceFirst("^>\\s?", ""));
+                i--;
+                parts.add(new String[]{"quote", q.toString().replaceAll("\\s+$", "")});
+                continue;
+            }
+            cur.append(l).append('\n');
+        }
+        textPart(parts, cur);
+        if (parts.isEmpty()) parts.add(new String[]{"text", text});
+        return parts;
+    }
+
+    /**
+     * A quote of a reply (a "quote" part of tableParts) in a box, its text as shown and a copy button at its corner
+     * that copies the quote alone, as plain text.
+     */
+    static View quoteBox(Context c, View body, String quote, Runnable copied) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        GradientDrawable bg = rounded(c, CARD, 12);
+        bg.setStroke(dp(c, 1), OUTLINE);
+        box.setBackground(bg);
+        box.setPaddingRelative(dp(c, 14), dp(c, 10), dp(c, 4), dp(c, 10));
+        box.addView(body, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        android.widget.ImageButton copy = new android.widget.ImageButton(c);
+        copy.setImageResource(R.drawable.ms_content_copy);
+        copy.setImageTintList(android.content.res.ColorStateList.valueOf(MUTED));
+        copy.setContentDescription(c.getString(R.string.chat_copy_quote));
+        copy.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        copy.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
+        copy.setBackgroundResource(ripple(c, true));
+        copy.setOnClickListener(v -> {
+            c.getSystemService(android.content.ClipboardManager.class)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Buddy", copyText(quote)));
+            if (copied != null) copied.run();
+        });
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 36));
+        cp.setMarginStart(dp(c, 4));
+        cp.topMargin = -dp(c, 6);
+        box.addView(copy, cp);
+        return box;
+    }
+
+    private static void textPart(java.util.List<String[]> parts, StringBuilder cur) {
+        String t = cur.toString().replaceAll("^(\\s*\n)+", "").replaceAll("\\s+$", "");
+        cur.setLength(0);
+        if (!t.isEmpty()) parts.add(new String[]{"text", t});
+    }
+
+    private static String[] tableCells(String line) {
+        String t = line.trim();
+        String[] c = t.substring(1, t.length() - 1).split("(?<!\\\\)\\|", -1);
+        for (int i = 0; i < c.length; i++) c[i] = c[i].trim().replace("\\|", "|").replaceAll("(?i)\\s*<br\\s*/?>\\s*", "\n");
+        return c;
+    }
+
+    /**
+     * A table of a reply (one "table" part of tableParts) as a real one: a heading row, lines between the cells, each
+     * column as wide as its longest cell (a long cell wraps), and a sideways scroll when it is wider than the screen.
+     * Each cell's text is given to "each" for what the caller does with a reply's text (links, copying).
+     */
+    static View tableView(Context c, String table, Runnable then, java.util.function.Consumer<TextView> each) {
+        String[] lines = table.split("\n");
+        String[] align = tableCells(lines[1]);
+        int cols = 0;
+        for (int i = 0; i < lines.length; i++) if (i != 1) cols = Math.max(cols, tableCells(lines[i]).length);
+        android.widget.TableLayout t = new android.widget.TableLayout(c);
+        t.setBackground(rounded(c, OUTLINE, 10)); // shows between the cells and around them as the lines
+        t.setClipToOutline(true);
+        int line = Math.max(1, dp(c, 1));
+        t.setPadding(line, line, 0, 0);
+        for (int i = 0; i < lines.length; i++) {
+            if (i == 1) continue; // |---|---|
+            String[] cells = tableCells(lines[i]);
+            android.widget.TableRow row = new android.widget.TableRow(c);
+            for (int k = 0; k < cols; k++) {
+                TextView tv = text(c, "", 14, TEXT);
+                tv.setText(inlineMarkdown(k < cells.length ? cells[k] : "", then));
+                if (i == 0) tv.setTypeface(sans(c, 600));
+                tv.setBackgroundColor(i == 0 ? CARD2 : BG);
+                tv.setPaddingRelative(dp(c, 10), dp(c, 7), dp(c, 10), dp(c, 7));
+                tv.setMaxWidth(dp(c, 240));
+                String a = k < align.length ? align[k] : "";
+                tv.setGravity((a.startsWith(":") && a.endsWith(":") ? Gravity.CENTER_HORIZONTAL
+                        : a.endsWith(":") ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL);
+                if (each != null) each.accept(tv);
+                MathRender.track(tv);
+                android.widget.TableRow.LayoutParams lp = new android.widget.TableRow.LayoutParams(
+                        android.widget.TableRow.LayoutParams.WRAP_CONTENT, android.widget.TableRow.LayoutParams.MATCH_PARENT);
+                lp.setMargins(0, 0, line, line);
+                row.addView(tv, lp);
+            }
+            t.addView(row);
+        }
+        return sideways(c, t);
+    }
+
+    /** v in a sideways scroll, for when it is wider than the screen: more to the side shows as a fade. */
+    private static View sideways(Context c, View v) {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(c);
+        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        hs.setHorizontalFadingEdgeEnabled(true);
+        hs.setFadingEdgeLength(dp(c, 24));
+        hs.addView(v, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return hs;
+    }
+
+    /**
+     * A formula on lines of its own in a reply (a "math" part of tableParts): drawn a little bigger than the text, in
+     * a sideways scroll when it is wider than the screen; until it is drawn, and when the engine can't read it, its
+     * lines as written in the code style, then with the engine's message under them. "each" gets its text view (for
+     * a long press that copies it). TalkBack reads "Formula:" and the tex.
+     */
+    static View mathBlock(Context c, String source, String tex, java.util.function.Consumer<TextView> each) {
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(source);
+        String forEngine = MathText.forEngine(tex);
+        MathRender.Mark mark = forEngine == null ? null : math(sb, 0, tex, forEngine, true, true);
+        TextView tv = text(c, "", 15, TEXT);
+        tv.setText(sb);
+        tv.setPadding(0, dp(c, 2), 0, dp(c, 2));
+        tv.setContentDescription(c.getString(R.string.chat_formula, tex));
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(sideways(c, tv), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView why = text(c, "", 12, MUTED);
+        why.setVisibility(View.GONE);
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        wp.topMargin = dp(c, 4);
+        col.addView(why, wp);
+        if (mark != null) mark.failed = message -> { // the engine's own words
+            why.setText(c.getString(R.string.chat_formula_error, message));
+            why.setVisibility(View.VISIBLE);
+        };
+        if (each != null) each.accept(tv);
+        MathRender.track(tv);
+        return col;
+    }
+
+    /** One line's Markdown (bold, italic, `code`, links) as formatted text. */
+    static CharSequence inlineMarkdown(String s, Runnable then) {
+        android.text.SpannableStringBuilder out = new android.text.SpannableStringBuilder();
+        inline(out, s, then, FORMATTED);
+        return out;
+    }
+
+    private static boolean tableLine(String l) {
+        String t = l.trim();
+        return t.length() > 1 && t.startsWith("|") && t.endsWith("|");
+    }
+
+    /**
+     * A table where a real one (tableView) can't be shown, inside one text: a user's own message, or lines that only
+     * look like a table. Each row is a block, its first cell in bold and the others under it as "Heading: value";
+     * that reads at any width, which a grid of padded columns doesn't. Plain (one-line previews, notifications):
+     * each row's cells with " · " between.
+     */
+    private static void table(android.text.SpannableStringBuilder out, String[] lines, int from, int to, Runnable then,
+            int plain) {
+        java.util.List<String[]> rows = new java.util.ArrayList<>();
+        boolean header = false;
+        for (int i = from; i <= to; i++) {
+            if (MD_TABLE_LINE.matcher(lines[i]).matches()) { // |---|---|
+                if (rows.size() == 1) header = true;
+                continue;
+            }
+            rows.add(tableCells(lines[i]));
+        }
+        if (plain != FORMATTED || !header || rows.size() == 1) { // nothing to put headings on: the cells as they come
+            for (int r = 0; r < rows.size(); r++) {
+                int rowStart = out.length();
+                for (int k = 0; k < rows.get(r).length; k++) {
+                    if (k > 0) out.append(" · ");
+                    inline(out, rows.get(r)[k].replace('\n', ' '), then, plain);
+                }
+                if (header && r == 0 && plain == FORMATTED) set(out, new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), rowStart);
+                if (r < rows.size() - 1) out.append('\n');
+            }
+            return;
+        }
+        String[] head = rows.get(0);
+        for (int r = 1; r < rows.size(); r++) {
+            String[] row = rows.get(r);
+            int rowStart = out.length();
+            if (row.length > 0) inline(out, row[0].replace('\n', ' '), then, plain);
+            set(out, new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), rowStart);
+            for (int k = 1; k < row.length; k++) {
+                if (row[k].isEmpty()) continue;
+                out.append('\n');
+                if (k < head.length && !head[k].isEmpty()) {
+                    int h = out.length();
+                    inline(out, head[k].replace('\n', ' '), then, plain);
+                    out.append(": ");
+                    set(out, new android.text.style.ForegroundColorSpan(MUTED), h);
+                }
+                inline(out, row[k].replace('\n', ' '), then, plain);
+            }
+            if (r < rows.size() - 1) out.append("\n\n");
+        }
+    }
+
+    /**
+     * One line's inline Markdown into out. Plain (one-line previews, notifications): the text only, formulas as
+     * readable text (PLAIN; the ones the chat draws) or as written (PLAIN_TEX).
+     */
+    private static void inline(android.text.SpannableStringBuilder out, String s, Runnable then, int plain) {
+        java.util.regex.Matcher m = MD_INLINE.matcher(s);
+        int last = 0, at = 0;
+        while (at <= s.length() && m.find(at)) {
+            int g = 11;
+            while (g < 11 + MathText.GROUPS && m.group(g) == null) g++;
+            if (g < 11 + MathText.GROUPS) { // a formula
+                // (PLAIN: as text where the chat draws it, as written where the chat shows it so)
+                String tex = plain == PLAIN_TEX ? null : MathText.forEngine(m.group(g));
+                if (plain == PLAIN_TEX || tex != null) {
+                    out.append(s, last, m.start());
+                    int a = out.length();
+                    if (plain == PLAIN) out.append(MathText.readable(m.group(g))); // (nothing draws it there)
+                    else out.append(m.group()); // the source as written, delimiters too: what a copy gives
+                    if (plain == FORMATTED) math(out, a, m.group(g), tex, g == 12, false);
+                    last = at = m.end();
+                } else {
+                    at = m.start() + 1; // not given to the engine: as written, and look again from the next character
+                }
+                continue;
+            }
+            out.append(s, last, m.start());
+            int a = out.length();
+            at = m.end();
+            if (m.group(1) != null) {
+                out.append(m.group(1));
+                monospace(out, a, out.length());
+            } else if (m.group(3) != null) {
+                String alt = m.group(2).trim();
+                out.append(alt.isEmpty() ? m.group(3).substring(m.group(3).lastIndexOf('/') + 1) : alt);
+            } else if (m.group(5) != null) {
+                out.append(m.group(4));
+                String to = m.group(5).startsWith("file://") ? m.group(5).substring(7) : m.group(5);
+                set(out, new LinkSpan(to, then), a);
+            } else if (m.group(6) != null || m.group(7) != null) {
+                inline(out, m.group(6) != null ? m.group(6) : m.group(7), then, plain);
+                set(out, new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), a);
+            } else if (m.group(8) != null) {
+                inline(out, m.group(8), then, plain);
+                set(out, new android.text.style.StrikethroughSpan(), a);
+            } else {
+                inline(out, m.group(9) != null ? m.group(9) : m.group(10), then, plain);
+                set(out, new android.text.style.StyleSpan(android.graphics.Typeface.ITALIC), a);
+            }
+            last = m.end();
+        }
+        out.append(s, last, s.length());
+    }
+
+    /**
+     * Marks out from a to its end as a formula's source (tex as written, forEngine as MathText.forEngine gave it), in
+     * the code style until MathRender draws it; TalkBack reads the tex without its $ signs.
+     */
+    private static MathRender.Mark math(android.text.SpannableStringBuilder out, int a, String tex, String forEngine,
+            boolean display, boolean strip) {
+        Object[] styles = {monoSpan(400), new android.text.style.BackgroundColorSpan(CARD2),
+                new android.text.style.RelativeSizeSpan(0.9f)};
+        for (Object st : styles) out.setSpan(st, a, out.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        MathRender.Mark mark = new MathRender.Mark(MathEngine.key(forEngine, display), styles, strip);
+        out.setSpan(mark, a, out.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        out.setSpan(new android.text.style.TtsSpan.TextBuilder(tex.trim()).build(), a, out.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return mark;
+    }
+
+    private static void indent(android.text.SpannableStringBuilder out, String spaces) {
+        for (int i = 0; i < Math.min(3, spaces.replace("\t", "  ").length() / 2); i++) out.append("    ");
+    }
+
+    private static void monospace(android.text.SpannableStringBuilder out, int a, int b) {
+        if (b <= a) return;
+        out.setSpan(monoSpan(400), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        out.setSpan(new android.text.style.BackgroundColorSpan(CARD2), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        out.setSpan(new android.text.style.RelativeSizeSpan(0.9f), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    /**
+     * Buddy's own monospaced font at a weight. Not the system's "monospace" family: a phone's font setting can map
+     * that to a proportional font, and then a table's columns don't line up.
+     */
+    private static android.text.style.TypefaceSpan monoSpan(int weight) {
+        Context c = BuddyApp.context();
+        return c == null ? new android.text.style.TypefaceSpan("monospace")
+                : new android.text.style.TypefaceSpan(mono(c, weight));
+    }
+
+    private static void set(android.text.SpannableStringBuilder out, Object span, int from) {
+        if (out.length() > from) out.setSpan(span, from, out.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    /**
+     * For copying part of a reply as shown (start to end): a link whose text hides its address gets it after it,
+     * "text (address)", so the address isn't lost outside Buddy.
+     */
+    static String linkCopy(CharSequence shown, int start, int end) {
+        if (!(shown instanceof android.text.Spanned)) return shown.subSequence(start, end).toString();
+        android.text.Spanned s = (android.text.Spanned) shown;
+        LinkSpan[] links = s.getSpans(start, end, LinkSpan.class);
+        java.util.Arrays.sort(links, (x, y) -> s.getSpanStart(x) - s.getSpanStart(y));
+        StringBuilder b = new StringBuilder();
+        int at = start;
+        for (LinkSpan l : links) {
+            int a = Math.max(start, s.getSpanStart(l)), z = Math.min(end, s.getSpanEnd(l));
+            String label = s.subSequence(s.getSpanStart(l), s.getSpanEnd(l)).toString();
+            if (a < at || l.url.contains(label)) continue; // a bare address or email shows itself already
+            b.append(s, at, z).append(" (").append(l.url).append(')');
+            at = z;
+        }
+        return b.append(s, at, end).toString();
+    }
+
+    /** Copy in a selectable reply keeps the addresses of its links (see linkCopy). */
+    static void copyWithLinks(TextView t) {
+        t.setCustomSelectionActionModeCallback(new android.view.ActionMode.Callback() {
+            @Override
+            public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                return true;
+            }
+
+            @Override
+            public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                return false;
+            }
+
+            @Override
+            public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
+                if (item.getItemId() != android.R.id.copy) return false;
+                int a = Math.min(t.getSelectionStart(), t.getSelectionEnd()), b = Math.max(t.getSelectionStart(), t.getSelectionEnd());
+                if (a < 0 || b <= a) return false;
+                t.getContext().getSystemService(android.content.ClipboardManager.class)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Buddy", linkCopy(t.getText(), a, b)));
+                mode.finish();
+                return true;
+            }
+
+            @Override
+            public void onDestroyActionMode(android.view.ActionMode mode) {
+            }
+        });
+    }
+
+    /**
+     * A link that opens with a new task (so it works from the bubble, which isn't an activity). Not a URLSpan: Linkify,
+     * which replaces those, leaves it be. Then runs before it opens.
+     */
+    static final class LinkSpan extends android.text.style.ClickableSpan {
+        final String url;
+        private final Runnable then;
+
+        LinkSpan(String url, Runnable then) {
+            this.url = url;
+            this.then = then;
+        }
+
+        @Override
+        public void onClick(android.view.View v) {
+            if (then != null) then.run();
+            if (url.startsWith("/") || url.startsWith("~/")) { // in Buddy's Linux: Files, at it (a file: at its folder)
+                String p = url.startsWith("~/") ? "/root" + url.substring(1) : url;
+                v.getContext().startActivity(new android.content.Intent(v.getContext(), FilesActivity.class)
+                        .putExtra(FilesActivity.EXTRA_PATH, p).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            }
+            try {
+                v.getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception e) {
+                android.widget.Toast.makeText(v.getContext(), R.string.ui_no_app_for_link, android.widget.Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    static ProgressBar spinner(Context c, int sizeDp) {
+        ProgressBar p = new ProgressBar(c, null, android.R.attr.progressBarStyleSmall);
+        p.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
+        p.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
+        return p;
+    }
+
+    // --------------------------------------------------------------- bottom sheet
+
+    /**
+     * A bottom sheet's card. Dragged down it follows the finger, and past a third of its height, or on a quick flick,
+     * the sheet closes as Back or a tap beside it closes it; let go earlier and it springs back. A list inside that
+     * can still scroll up keeps the drag for itself, and sideways moves (a switch, a slider) aren't taken.
+     */
+    private static final class SheetBox extends LinearLayout {
+        Dialog dialog;
+        private final int slop;
+        private float downX, downY;
+        private boolean dragging;
+        private android.view.VelocityTracker speed;
+
+        SheetBox(Context c) {
+            super(c);
+            setOrientation(VERTICAL);
+            slop = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
+        }
+
+        /** Does something under this point still have content above to scroll to? */
+        private static boolean scrollsUp(View v, float x, float y) {
+            if (v.canScrollVertically(-1)) return true;
+            if (!(v instanceof ViewGroup)) return false;
+            ViewGroup g = (ViewGroup) v;
+            for (int i = g.getChildCount() - 1; i >= 0; i--) {
+                View k = g.getChildAt(i);
+                float kx = x + g.getScrollX() - k.getLeft(), ky = y + g.getScrollY() - k.getTop();
+                if (k.getVisibility() == VISIBLE && kx >= 0 && ky >= 0 && kx < k.getWidth() && ky < k.getHeight()
+                        && scrollsUp(k, kx, ky)) return true;
+            }
+            return false;
+        }
+
+        private boolean starts(android.view.MotionEvent e) {
+            float dy = e.getRawY() - downY, dx = e.getRawX() - downX;
+            return dy > slop && dy > Math.abs(dx) * 1.5f && !scrollsUp(this, e.getX(), e.getY());
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                downX = e.getRawX();
+                downY = e.getRawY();
+                dragging = false;
+            } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE && !dragging && starts(e)) {
+                dragging = true;
+                downY = e.getRawY(); // (the card moves from here: no jump by the distance it took to tell)
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (speed == null) speed = android.view.VelocityTracker.obtain();
+            android.view.MotionEvent raw = android.view.MotionEvent.obtain(e);
+            raw.setLocation(e.getRawX(), e.getRawY()); // (the card moves under the finger: its own coordinates would too)
+            speed.addMovement(raw);
+            raw.recycle();
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    return true; // a drag that starts on the card itself (its handle, a title) comes here
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (!dragging && starts(e)) {
+                        dragging = true;
+                        downY = e.getRawY();
+                    }
+                    if (dragging) setTranslationY(Math.max(0, e.getRawY() - downY));
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    speed.computeCurrentVelocity(1000);
+                    float v = speed.getYVelocity();
+                    speed.recycle();
+                    speed = null;
+                    if (!dragging) return true;
+                    dragging = false;
+                    boolean close = e.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                            && (getTranslationY() > getHeight() / 3f || v > dp(getContext(), 900));
+                    if (close && dialog != null) {
+                        animate().translationY(getHeight()).setDuration(140).withEndAction(() -> {
+                            if (dialog.isShowing()) dialog.cancel();
+                        }).start();
+                    } else {
+                        animate().translationY(0).setDuration(160).start();
+                    }
+                    return true;
+                default:
+                    return true;
+            }
+        }
+    }
+
+    /**
+     * The row (a child of list) moves up or down while its handle is dragged, trading places with the rows it passes;
+     * moved runs when it is let go somewhere new. TalkBack gets "Move up" and "Move down" on the row instead.
+     */
+    static void reorderable(LinearLayout list, View row, View handle, String up, String down, Runnable moved) {
+        final float[] last = new float[1];
+        final int[] from = new int[1];
+        final android.graphics.drawable.Drawable[] was = new android.graphics.drawable.Drawable[1];
+        handle.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    v.getParent().requestDisallowInterceptTouchEvent(true); // (not the sheet's swipe down, nor its scroll)
+                    last[0] = e.getRawY();
+                    from[0] = list.indexOfChild(row);
+                    row.setElevation(dp(v.getContext(), 6));
+                    was[0] = row.getBackground();
+                    row.setBackground(rounded(v.getContext(), CARD2, 12));
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    row.setTranslationY(row.getTranslationY() + e.getRawY() - last[0]);
+                    last[0] = e.getRawY();
+                    int i = list.indexOfChild(row);
+                    View next = i + 1 < list.getChildCount() ? list.getChildAt(i + 1) : null;
+                    View prev = i > 0 ? list.getChildAt(i - 1) : null;
+                    if (next != null && next.getTag() != null && row.getTranslationY() > next.getHeight() / 2f) {
+                        list.removeViewAt(i + 1);
+                        list.addView(next, i);
+                        row.setTranslationY(row.getTranslationY() - next.getHeight());
+                    } else if (prev != null && prev.getTag() != null && row.getTranslationY() < -prev.getHeight() / 2f) {
+                        list.removeViewAt(i - 1);
+                        list.addView(prev, i);
+                        row.setTranslationY(row.getTranslationY() + prev.getHeight());
+                    }
+                    return true;
+                }
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    row.animate().translationY(0).setDuration(120).withEndAction(() -> {
+                        row.setElevation(0);
+                        row.setBackground(was[0]);
+                    }).start();
+                    if (list.indexOfChild(row) != from[0]) moved.run();
+                    return true;
+                default:
+                    return true;
+            }
+        });
+        final int upId = View.generateViewId(), downId = View.generateViewId();
+        row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                int i = list.indexOfChild(host);
+                if (i > 0 && list.getChildAt(i - 1).getTag() != null)
+                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(upId, up));
+                if (i + 1 < list.getChildCount() && list.getChildAt(i + 1).getTag() != null)
+                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(downId, down));
+            }
+
+            @Override
+            public boolean performAccessibilityAction(View host, int action, android.os.Bundle args) {
+                if (action != upId && action != downId) return super.performAccessibilityAction(host, action, args);
+                int i = list.indexOfChild(host), to = action == upId ? i - 1 : i + 1;
+                if (to < 0 || to >= list.getChildCount() || list.getChildAt(to).getTag() == null) return false;
+                list.removeViewAt(i);
+                list.addView(host, to);
+                moved.run();
+                host.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED);
+                return true;
+            }
+        });
+    }
+
+    /** A bottom sheet dialog: CARD, top radius 28, a handle, and the given content (scrolls when tall). */
+    static Dialog bottomSheet(Activity a, View content) {
+        Dialog d = new Dialog(a);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        SheetBox box = new SheetBox(a);
+        box.dialog = d;
+        box.setPaddingRelative(dp(a, 20), dp(a, 10), dp(a, 20), dp(a, 32));
+        box.setBackground(corners(a, CARD, 28, 28, 0, 0));
+        View handle = new View(a);
+        handle.setBackground(rounded(a, OUTLINE, 2));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(dp(a, 32), dp(a, 4));
+        hp.gravity = Gravity.CENTER_HORIZONTAL;
+        hp.bottomMargin = dp(a, 14);
+        box.addView(handle, hp);
+        // Long content (e.g. many models) scrolls instead of running off the screen.
+        ScrollView scroll = new ScrollView(a);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(content, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(scroll, full());
+        d.setContentView(box);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            w.setDimAmount(0.55f);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setWindowAnimations(android.R.style.Animation_InputMethod);
+        }
+        return d;
+    }
+
+    static final String PRIVACY_URL = "https://github.com/ghorbelhamdi/buddy-android/blob/main/docs/PRIVACY.md";
+
+    /**
+     * Opens Android's accessibility settings, after the user has agreed to what Buddy's accessibility service does
+     * (Google Play's prominent disclosure: shown in the app, before the permission, with an explicit choice).
+     */
+    static void openAccessibilitySettings(Activity a) {
+        openAccessibilitySettings(a, null);
+    }
+
+    /** declined: run when the user says no to the disclosure (or closes it), so a setup walk can go on; may be null. */
+    static void openAccessibilitySettings(Activity a, Runnable declined) {
+        Runnable open = () -> a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        if (Prefs.a11yConsent(a)) {
+            open.run();
+            return;
+        }
+        LinearLayout c = column(a);
+        c.addView(title(a, a.getString(R.string.ui_a11y_title), 18));
+        String[] points = {
+                a.getString(R.string.ui_a11y_what),
+                a.getString(R.string.ui_a11y_data),
+                a.getString(R.string.ui_a11y_no_servers),
+                a.getString(R.string.ui_a11y_asks),
+        };
+        for (String pt : points) {
+            TextView t = text(a, pt, 14, MUTED);
+            t.setPaddingRelative(0, dp(a, 8), 0, 0);
+            c.addView(t);
+        }
+        TextView policy = text(a, a.getString(R.string.ui_privacy_policy), 14, ACCENT_TEXT);
+        policy.setPaddingRelative(0, dp(a, 10), 0, 0);
+        policy.setOnClickListener(v -> openLink(a, PRIVACY_URL));
+        c.addView(policy);
+        LinearLayout btns = row(a);
+        btns.setPaddingRelative(0, dp(a, 18), 0, 0);
+        Button no = button(a, a.getString(R.string.ui_no_thanks), false);
+        Button yes = button(a, a.getString(R.string.ui_agree_continue), true);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, dp(a, 48), 1);
+        btns.addView(no, bp);
+        LinearLayout.LayoutParams yp = new LinearLayout.LayoutParams(0, dp(a, 48), 1);
+        yp.setMarginStart(dp(a, 10));
+        btns.addView(yes, yp);
+        c.addView(btns, full());
+        Dialog d = bottomSheet(a, c);
+        no.setOnClickListener(v -> {
+            d.dismiss();
+            if (declined != null) declined.run();
+        });
+        if (declined != null) d.setOnCancelListener(x -> declined.run());
+        yes.setOnClickListener(v -> {
+            Prefs.setA11yConsent(a);
+            d.dismiss();
+            open.run();
+        });
+        d.show();
+    }
+
+    /** A sheet asking to confirm; the action runs on the destructive button. */
+    static void confirmSheet(Activity a, String title, String message, String action, boolean destructive, Runnable onYes) {
+        confirmSheet(a, title, message, action, destructive, false, onYes);
+    }
+
+    /** As above; protected: agents can't press it, only the user answers it (see protect). */
+    static void confirmSheet(Activity a, String title, String message, String action, boolean destructive, boolean protect,
+                             Runnable onYes) {
+        LinearLayout c = column(a);
+        c.addView(title(a, title, 18));
+        if (message != null) {
+            TextView m = text(a, message, 14, MUTED);
+            m.setPaddingRelative(0, dp(a, 6), 0, dp(a, 18));
+            c.addView(m);
+        }
+        LinearLayout btns = row(a);
+        Button no = button(a, a.getString(android.R.string.cancel), false);
+        Button yes = button(a, action, !destructive);
+        if (destructive) {
+            yes.setTextColor(ERR);
+            yes.setBackground(rounded(a, ERR_SOFT, 12));
+        }
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, dp(a, 48), 1);
+        btns.addView(no, bp);
+        LinearLayout.LayoutParams yp = new LinearLayout.LayoutParams(0, dp(a, 48), 1);
+        yp.setMarginStart(dp(a, 10));
+        btns.addView(yes, yp);
+        c.addView(btns, full());
+        Dialog d = bottomSheet(a, protect ? protect(c) : c);
+        no.setOnClickListener(v -> d.dismiss());
+        yes.setOnClickListener(v -> {
+            d.dismiss();
+            onYes.run();
+        });
+        d.show();
+    }
+
+    /**
+     * A sheet showing a long text someone else wrote (a message an agent scheduled), with one action: the text sits in
+     * its own card, and long web addresses are shortened to "site/…/last part" links, since whole ones wrap into
+     * ragged lines that are hard to read. "Close" leaves it as it is.
+     */
+    static void messageSheet(Activity a, String title, String message, String action, boolean destructive, Runnable onYes) {
+        LinearLayout c = column(a);
+        c.addView(title(a, title, 18));
+        TextView m = text(a, "", 14, TEXT);
+        m.setText(shortLinks(message));
+        m.setLinkTextColor(ACCENT_TEXT);
+        m.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+        m.setLineSpacing(dp(a, 3), 1f);
+        // fill each line: Android's default evens the lines of a paragraph out, which ends them well short of the edge
+        m.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE);
+        m.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
+        m.setBackground(rounded(a, BG, 16));
+        m.setPaddingRelative(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12));
+        LinearLayout.LayoutParams mp = full();
+        mp.topMargin = dp(a, 12);
+        mp.bottomMargin = dp(a, 18);
+        c.addView(m, mp);
+        LinearLayout btns = row(a);
+        Button no = button(a, a.getString(R.string.bubble_close), false);
+        Button yes = button(a, action, !destructive);
+        if (destructive) {
+            yes.setTextColor(ERR);
+            yes.setBackground(rounded(a, ERR_SOFT, 12));
+        }
+        btns.addView(no, new LinearLayout.LayoutParams(0, dp(a, 48), 1));
+        LinearLayout.LayoutParams yp = new LinearLayout.LayoutParams(0, dp(a, 48), 1);
+        yp.setMarginStart(dp(a, 10));
+        if (onYes != null) btns.addView(yes, yp); // (nothing to do but read it: Close alone)
+        c.addView(btns, full());
+        Dialog d = bottomSheet(a, c);
+        no.setOnClickListener(v -> d.dismiss());
+        yes.setOnClickListener(v -> {
+            d.dismiss();
+            onYes.run();
+        });
+        d.show();
+    }
+
+    private static final java.util.regex.Pattern WEB = java.util.regex.Pattern.compile("https?://[^\\s<>\"]+");
+
+    /** The text with each web address over 40 characters shown as "site/…/last part"; every address opens on a tap. */
+    static CharSequence shortLinks(String text) {
+        android.text.SpannableStringBuilder out = new android.text.SpannableStringBuilder();
+        java.util.regex.Matcher m = WEB.matcher(text);
+        int at = 0;
+        while (m.find()) {
+            String url = m.group();
+            while (!url.isEmpty() && ").,;:!?'".indexOf(url.charAt(url.length() - 1)) >= 0) url = url.substring(0, url.length() - 1);
+            if (url.length() < 12) continue;
+            out.append(text, at, m.start());
+            String shown = url.replaceFirst("^https?://(www\\.)?", "");
+            if (url.length() > 40) shown = shortLink(shown);
+            int from = out.length();
+            out.append(shown);
+            out.setSpan(new LinkSpan(url, null), from, out.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            at = m.start() + url.length();
+        }
+        out.append(text, at, text.length());
+        return out;
+    }
+
+    /** "site.com/a/b/c/page?id=x" → "site.com/…/page?id=x": the site and where it ends up, long parts cut. */
+    static String shortLink(String address) {
+        int q = address.indexOf('?'), h = address.indexOf('#');
+        int end = q < 0 ? (h < 0 ? address.length() : h) : (h < 0 ? q : Math.min(q, h));
+        String path = address.substring(0, end), rest = address.substring(end);
+        while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+        int slash = path.indexOf('/');
+        if (slash < 0) return path + cut(rest, 32);
+        String host = path.substring(0, slash), last = path.substring(path.lastIndexOf('/') + 1);
+        boolean deep = path.lastIndexOf('/') > slash;
+        return host + (deep ? "/…/" : "/") + cut(last, 28) + cut(rest, 32);
+    }
+
+    private static String cut(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max - 1) + "…";
+    }
+
+    // ---------------------------------------------------------------- bottom nav
+
+    static final int NAV_CHATS = 0, NAV_SESSIONS = 1, NAV_SETTINGS = 2;
+
+    /** Chats · Sessions · Settings as a floating pill; the active item is a filled capsule with its label. */
+    static LinearLayout bottomNav(Activity a, int active, int sessionsBadge) {
+        LinearLayout bar = row(a);
+        bar.setGravity(Gravity.CENTER);
+        bar.setPaddingRelative(dp(a, 6), dp(a, 6), dp(a, 6), dp(a, 6));
+        bar.setBackground(DARK ? rounded(a, NAV, 34) : outlined(a, NAV, 34, LINE, 1));
+        bar.setElevation(dp(a, DARK ? 8 : 4));
+        Object[][] items = {
+                {R.drawable.ms_chat_bubble, a.getString(R.string.ui_nav_chats), MainActivity.class},
+                {R.drawable.ms_terminal, a.getString(R.string.ui_nav_sessions), MonitorActivity.class},
+                {R.drawable.ms_tune, a.getString(R.string.ui_nav_settings), SetupActivity.class},
+        };
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            boolean on = i == active;
+            LinearLayout it = row(a);
+            it.setGravity(Gravity.CENTER);
+            it.setPaddingRelative(dp(a, 8), 0, dp(a, 8), 0);
+            it.setMinimumHeight(dp(a, 56));
+            if (on) it.setBackground(rounded(a, Theme.withAlpha(ACCENT, 0x29), 28));
+            else it.setBackgroundResource(ripple(a, true));
+            FrameLayout iconBox = new FrameLayout(a);
+            iconBox.addView(icon(a, (Integer) items[i][0], on ? TEXT : MUTED, 20),
+                    new FrameLayout.LayoutParams(dp(a, 20), dp(a, 20), Gravity.CENTER));
+            it.addView(iconBox, new LinearLayout.LayoutParams(dp(a, 28), dp(a, 28)));
+            TextView label = single(text(a, (String) items[i][1], 14, on ? TEXT : MUTED));
+            label.setTypeface(sans(a, on ? 600 : 500));
+            label.setPaddingRelative(dp(a, 6), 0, 0, 0);
+            it.addView(label);
+            if (i == NAV_SESSIONS && sessionsBadge > 0) {
+                TextView b = text(a, String.valueOf(sessionsBadge), 11, ON_ACCENT);
+                b.setTypeface(sans(a, 700));
+                b.setGravity(Gravity.CENTER);
+                b.setMinWidth(dp(a, 18));
+                b.setBackground(rounded(a, ACCENT, 9));
+                b.setPaddingRelative(dp(a, 5), 0, dp(a, 5), 0);
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(a, 18));
+                bp.setMarginStart(dp(a, 6));
+                it.addView(b, bp);
+            }
+            it.setSelected(on);
+            it.setOnClickListener(v -> {
+                if (idx == active) return;
+                Intent in = new Intent(a, (Class<?>) items[idx][2]).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                // Chats is the root: go back to it instead of stacking another copy
+                if (idx == NAV_CHATS) in.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                a.startActivity(in);
+                a.overridePendingTransition(0, 0);
+                if (!(a instanceof MainActivity)) a.finish();
+            });
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, dp(a, 56), 1);
+            if (i > 0) ip.setMarginStart(dp(a, 4));
+            bar.addView(it, ip);
+        }
+        LinearLayout wrap = column(a);
+        wrap.setBackgroundColor(BG);
+        wrap.setPaddingRelative(dp(a, 16), dp(a, 8), dp(a, 16), dp(a, 14));
+        wrap.setClipToPadding(false);
+        wrap.addView(bar, full());
+        return wrap;
+    }
+}
